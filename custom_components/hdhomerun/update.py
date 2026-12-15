@@ -25,6 +25,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from . import HDHomerunEntity
 from .const import CONF_DATA_COORDINATOR_GENERAL, DOMAIN
 from .pyhdhr.const import DiscoverMode
+from .pyhdhr.discover import HDHomeRunDevice
 
 # Captured on a HDHR5-4DT: ~24 s flashing, then 5-7 s without answering.
 # shortcut: one missed probe counts as the restart, so a network blip while
@@ -43,14 +44,17 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the update entity."""
-    coordinator_general: DataUpdateCoordinator = hass.data[DOMAIN][
-        config_entry.entry_id
-    ][CONF_DATA_COORDINATOR_GENERAL]
+    coordinator_general: DataUpdateCoordinator[HDHomeRunDevice | None] = hass.data[
+        DOMAIN
+    ][config_entry.entry_id][CONF_DATA_COORDINATOR_GENERAL]
 
     # region #-- add default sensors --#
     update_entities: list[HDHomerunUpdate] = []
 
-    if coordinator_general.data.discovery_method is DiscoverMode.HTTP:
+    if (
+        coordinator_general.data is not None
+        and coordinator_general.data.discovery_method is DiscoverMode.HTTP
+    ):
         update_entities.append(
             HDHomerunUpdate(
                 config_entry=config_entry,
@@ -77,7 +81,7 @@ class HDHomerunUpdate(HDHomerunEntity, UpdateEntity, ABC):
     def __init__(
         self,
         config_entry: ConfigEntry,
-        coordinator: DataUpdateCoordinator,
+        coordinator: DataUpdateCoordinator[HDHomeRunDevice | None],
         description: UpdateEntityDescription,
     ) -> None:
         """Initialise."""
@@ -138,7 +142,8 @@ class HDHomerunUpdate(HDHomerunEntity, UpdateEntity, ABC):
     @property
     def installed_version(self) -> str | None:
         """Get the currently installed firmware version."""
-        return self.coordinator.data.installed_version
+        device = self.coordinator.data
+        return device.installed_version if device is not None else None
 
     @property
     def latest_version(self) -> str | None:
@@ -146,7 +151,12 @@ class HDHomerunUpdate(HDHomerunEntity, UpdateEntity, ABC):
 
         N.B. this is set to the currently installed version if not found
         """
-        return self.coordinator.data.latest_version or self.installed_version
+        device = self.coordinator.data
+        return (
+            device.latest_version or self.installed_version
+            if device is not None
+            else self.installed_version
+        )
 
     @property
     def release_url(self) -> str | None:
