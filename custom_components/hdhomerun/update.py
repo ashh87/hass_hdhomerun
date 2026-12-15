@@ -97,6 +97,8 @@ class HDHomerunUpdate(HDHomerunEntity, UpdateEntity, ABC):
     ) -> None:
         """Install the pending firmware and wait for the device to report it."""
         device = self.coordinator.data
+        if device is None:
+            raise HomeAssistantError("The device is not available")
         target: str | None = device.latest_version
         if not target:
             raise HomeAssistantError("No firmware update is available")
